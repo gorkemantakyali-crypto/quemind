@@ -82,7 +82,7 @@ export function AnalysisFlowProvider({ children }: { children: ReactNode }) {
   }, [clearTimer]);
 
   const startAnalysis = useCallback(
-    (url: string) => {
+    async (url: string) => {
       const trimmed = url.trim();
       if (!trimmed) return;
 
@@ -90,7 +90,6 @@ export function AnalysisFlowProvider({ children }: { children: ReactNode }) {
 
       clearTimer();
       setSubmittedUrl(trimmed);
-      setAnalysis(generateSetAnalysis(trimmed));
       setSessionId((id) => id + 1);
       setPhase("analyzing");
       setProgress(0);
@@ -98,20 +97,45 @@ export function AnalysisFlowProvider({ children }: { children: ReactNode }) {
 
       intervalRef.current = setInterval(() => {
         const elapsed = Date.now() - startTimeRef.current;
-        const next = Math.min(100, Math.round((elapsed / DURATION_MS) * 100));
+        const next = Math.min(90, Math.round((elapsed / 60000) * 90));
         setProgress(next);
+      }, TICK_MS);
 
-        if (next >= 100) {
-          clearTimer();
-          setPhase("complete");
-          requestAnimationFrame(() => {
-            document.getElementById("results")?.scrollIntoView({
-              behavior: "smooth",
-              block: "start",
-            });
+      try {
+        const response = await fetch('/api/analyze-set', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ youtubeUrl: trimmed }),
+        });
+        const data = await response.json();
+        if (data.status === 'success') {
+          setAnalysis({
+            setTitle: 'Analyzed Set',
+            venue: 'YouTube',
+            source: trimmed,
+            duration: new Date(data.duration * 1000).toISOString().substr(11, 8),
+            durationSec: data.duration,
+            bpm: 128,
+            genre: 'Electronic',
+            key: 'Am',
+            waveformSeed: 50,
+            tracks: data.tracks,
+            similarByTrackId: {},
           });
         }
-      }, TICK_MS);
+      } catch (e) {
+        console.error('Analysis failed:', e);
+      } finally {
+        clearTimer();
+        setProgress(100);
+        setPhase("complete");
+        requestAnimationFrame(() => {
+          document.getElementById("results")?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        });
+      }
     },
     [clearTimer],
   );
